@@ -1,0 +1,31 @@
+# Reference monorepo (read-only upstream checkout, never published)
+/ds-harness-remote/
+
+# Build output and local tooling state
+.gradle/
+build/
+*/build/
+.kotlin/
+local.properties
+.cxx/
+
+# Release signing material stays off the repository
+keystore.properties
+keystore/*.jks
+*.jks
+*.keystore
+
+# Scratch artefacts (screenshots live in docs/screenshots)
+.shots/
+publish-upload.html
+res-page.txt
+*.log
+
+# Local debug captures
+.tmp/
+
+# Local release verification
+.ghcheck/
+
+# Publishing credentials (never commit)
+.hiwear-credentials

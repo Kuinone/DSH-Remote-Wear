@@ -1,0 +1,36 @@
+/resources/3414/post-update -> 200 https://bbs.hiwear.net/resources/3414/post-update 64393
+[
+ {
+  "action": "/search/search",
+  "fields": [
+   "keywords",
+   "c[title_only]",
+   "c[users]",
+   "from_search_menu",
+   "_xfToken"
+  ],
+  "files": []
+ },
+ {
+  "action": "/resources/3414/post-update",
+  "fields": [
+   "_xfToken",
+   "new_version",
+   "version_string",
+   "version_type",
+   "ul",
+   "mjmoa_attachments",
+   "version_attachment_hash",
+   "version_attachment_hash_combined",
+   "external_download_url",
+   "new_update",
+   "update_title",
+   "update_message_html",
+   "update_message",
+   "attachment_hash",
+   "attachment_hash_combined"
+  ],
+  "files": []
+ }
+]
+attach urls: ['/attachments/upload?type=resource_version&amp;context[resource_id]=3414&amp;hash=bc81a9b87c97c6575b0c68eb747cb1b5', '/attachments/upload?type=resource_update&amp;context[resource_id]=3414&amp;hash=06bd9992d626d9089fba396e89b15f0f']
