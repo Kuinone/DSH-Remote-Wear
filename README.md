@@ -1,5 +1,7 @@
 # DSH Remote · Wear OS 客户端
 
+![可爱肥鱼](new-icon.png)
+
 手表上远程操控电脑里的 **DeepSeekRuntime**（DSH）。给 Android 9 / Wear OS 2 的圆表做的一套独立客户端：连上你的电脑、看会话、读输出流、批审批、回答问题、换模型。
 
 - 包名 `com.kuinone.dsh.wear`，`minSdk 28`（Android 9 / Wear OS 2）、`targetSdk 34`、`compileSdk 36`
