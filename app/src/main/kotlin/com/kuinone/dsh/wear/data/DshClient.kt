@@ -60,14 +60,9 @@ data class SessionRow(
 fun List<SessionRow>.visibleSessions(settings: WearSettings): List<SessionRow> =
     asSequence()
         .filter { settings.showNestedSessions || !it.nested }
-        // Title-less sessions with no activity are the empty chats that pile up on the desktop.
-        // A running one is kept so a freshly started turn is visible straight away.
-        .filter { row ->
-            settings.showEmptySessions ||
-                row.running ||
-                !row.untitled ||
-                row.updatedAt > System.currentTimeMillis() - EMPTY_SESSION_GRACE_MS
-        }
+        // Title-less sessions are the empty chats the desktop leaves behind; they are
+        // never shown, not even while running (a real turn gives the host a title).
+        .filter { !it.untitled }
         .sortedByDescending { it.updatedAt }
         .toList()
 
@@ -1336,7 +1331,21 @@ class DshClient(
             }.getOrElse { it.message ?: "提交失败" }
         }
 
+        @Volatile private var paging = false
+
         suspend fun loadOlder(): Boolean {
+            // Scrolling fires this on every settled frame; overlapping pages used to
+            // interleave the same records into the list, which crashed the lazy list.
+            if (paging) return false
+            paging = true
+            try {
+                return loadOlderPage()
+            } finally {
+                paging = false
+            }
+        }
+
+        private suspend fun loadOlderPage(): Boolean {
             val gate = gateway ?: return false
             val oldest = reducer.rows.firstOrNull()?.seq ?: return false
             return runCatching {

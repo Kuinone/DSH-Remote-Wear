@@ -894,24 +894,34 @@ private fun buildChatEntries(
     isExpanded: (Int) -> Boolean,
 ): List<ChatEntry> {
     val entries = ArrayList<ChatEntry>()
+    // Older pages can be prepended while a turn spans them, so a turn may appear
+    // in several non-adjacent runs and a row may arrive twice. Both would produce
+    // duplicate lazy-list keys and crash the list, so track what was already emitted.
+    val seenRows = HashSet<String>()
+    val seenTurns = HashSet<Int>()
+    val tailedTurns = HashSet<Int>()
     var index = 0
     while (index < rows.size) {
         val row = rows[index]
         val turn = turns[row.turn]
+        if (!seenRows.add(row.id)) {
+            index++
+            continue
+        }
         if (row.turn < 0 || turn == null) {
             entries += ChatEntry.Message(row)
             index++
             continue
         }
-        entries += ChatEntry.TurnHead(turn)
+        if (seenTurns.add(row.turn)) entries += ChatEntry.TurnHead(turn)
         val collapsed = !isExpanded(row.turn) && turn.endedAt != null
         while (index < rows.size && rows[index].turn == row.turn) {
             val current = rows[index]
             val hide = collapsed && (current.role == ChatReducer.Role.TOOL || !current.reasoning.isNullOrBlank())
-            if (!hide) entries += ChatEntry.Message(current)
+            if (!hide && seenRows.add(current.id)) entries += ChatEntry.Message(current)
             index++
         }
-        entries += ChatEntry.TurnTail(turn)
+        if (tailedTurns.add(row.turn)) entries += ChatEntry.TurnTail(turn)
     }
     return entries
 }
