@@ -2,6 +2,7 @@ package com.kuinone.dsh.wear.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
@@ -203,6 +204,8 @@ private fun ColorScheme.boosted(): ColorScheme = copy(
 
 private fun Color.luminance(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
 
+val LocalHighContrast = staticCompositionLocalOf { false }
+
 @Composable
 fun DshTheme(settings: WearSettings, ambient: Boolean = false, content: @Composable () -> Unit) {
     val dark = when (settings.themeMode) {
@@ -227,6 +230,7 @@ fun DshTheme(settings: WearSettings, ambient: Boolean = false, content: @Composa
     val textScale = settings.textSize.scale() * settings.density.scale()
     val density = remember(base, textScale) { Density(base.density * textScale, base.fontScale) }
     CompositionLocalProvider(
+            LocalHighContrast provides settings.highContrast,
         LocalWearSettings provides settings,
         LocalAmbient provides ambient,
         LocalDensity provides density,

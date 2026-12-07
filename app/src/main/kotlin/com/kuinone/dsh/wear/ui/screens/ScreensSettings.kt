@@ -2,6 +2,29 @@ package com.kuinone.dsh.wear.ui.screens
 
 import android.os.Build
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.unit.dp
+import androidx.wear.compose.material3.SwitchButton
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.wear.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
+import androidx.wear.compose.material3.Card
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +86,32 @@ private fun <T> CycleRow(
     )
 }
 
+/** M3 Expressive switch: 34x20 track, 16dp thumb that springs across when toggled. */
+@Composable
+private fun DshSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val travel by animateDpAsState(
+        targetValue = if (checked) 14.dp else 0.dp,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
+        label = "switch-thumb",
+    )
+    Box(
+        modifier = Modifier
+            .size(width = 34.dp, height = 20.dp)
+            .clip(RoundedCornerShape(50))
+            .background(if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable { onCheckedChange(!checked) }
+            .padding(2.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = travel)
+                .size(16.dp)
+                .clip(CircleShape)
+                .background(if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant),
+        )
+    }
+}
+
 @Composable
 private fun ToggleRow(
     icon: Int,
@@ -71,15 +120,38 @@ private fun ToggleRow(
     onChange: (Boolean) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
-    ActionRow(
-        icon = icon,
-        label = label,
-        trailing = if (value) "开" else "关",
+    // A Material switch (with its own thumb animation) reads faster than the word 开/关.
+    Card(
         onClick = {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             onChange(!value)
         },
-    )
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.size(8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            DshSwitch(checked = value, onCheckedChange = { onChange(it) })
+        }
+    }
 }
 
 @Composable
@@ -89,19 +161,6 @@ fun SettingsScreen(app: DshWearApp, nav: NavHostController) {
     val scope = rememberCoroutineScope()
     DshScreen {
         item { PageHeader("设置") }
-        item {
-            // Contrast is the one setting people hunt for after a bad screenshot, so it lives on the
-            // top level instead of one page deeper under 界面.
-            ActionRow(
-                icon = R.drawable.ic_m3_visibility,
-                label = "高对比度",
-                secondary = if (settings.highContrast) "文字与描边更亮" else "文字与描边偏灰",
-                trailing = if (settings.highContrast) "开" else "关",
-                onClick = {
-                    scope.launch { app.settingsStore.update { it.copy(highContrast = !settings.highContrast) } }
-                },
-            )
-        }
         item {
             ActionRow(
                 icon = R.drawable.ic_m3_palette,

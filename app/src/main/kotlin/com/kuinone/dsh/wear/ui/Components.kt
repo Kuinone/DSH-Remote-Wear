@@ -2,6 +2,7 @@ package com.kuinone.dsh.wear.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -182,6 +183,12 @@ fun ActionRow(
             .height(IntrinsicSize.Min),
         onLongClick = onLongClick,
         enabled = enabled,
+        // High contrast keeps every control's edge visible on a black watch face.
+        border = if (com.kuinone.dsh.wear.ui.theme.LocalHighContrast.current) {
+            BorderStroke(1.dp, Color.White)
+        } else {
+            null
+        },
     ) {
         // The Wear card stretches its content column to the card's minimum height; a plain
         // Column places children at the top, which is why single-line labels looked high.

@@ -440,52 +440,58 @@ private fun WorkspaceHeaderRow(
     onCreate: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    Card(
+    // Whole-row surface in the accent colour: the workspace is the folder's title bar,
+    // the sessions underneath are narrower cards, so the hierarchy reads at a glance.
+    Panel(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp, vertical = 1.dp),
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        shape = RoundedCornerShape(50),
         onClick = onToggle,
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 painter = painterResource(if (collapsed) R.drawable.ic_m3_chevron_right else R.drawable.ic_m3_expand_more),
                 contentDescription = null,
                 modifier = Modifier.size(12.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.colorScheme.onPrimary,
             )
             Icon(
                 painter = painterResource(R.drawable.ic_m3_folder_open),
                 contentDescription = null,
-                modifier = Modifier.size(14.dp),
-                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(13.dp),
+                tint = MaterialTheme.colorScheme.onPrimary,
             )
             Spacer(Modifier.size(6.dp))
             Text(
                 text = group.label,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onPrimary,
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = onCreate, modifier = Modifier.size(26.dp)) {
+            IconButton(onClick = onCreate, modifier = Modifier.size(24.dp)) {
                 Icon(
                     painter = painterResource(R.drawable.ic_m3_add),
                     contentDescription = "在这个工作区新建会话",
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(15.dp),
+                    tint = MaterialTheme.colorScheme.onPrimary,
                 )
             }
-            IconButton(onClick = onLongClick, modifier = Modifier.size(26.dp)) {
+            IconButton(onClick = onLongClick, modifier = Modifier.size(24.dp)) {
                 Icon(
                     painter = painterResource(R.drawable.ic_m3_more_vert),
                     contentDescription = "工作区操作",
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(15.dp),
+                    tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
                 )
             }
         }
@@ -930,23 +936,14 @@ private fun buildChatEntries(
 private fun TurnHeadRow(turn: ChatReducer.Turn, running: Boolean, expanded: Boolean, onToggle: () -> Unit) {
     val live = remember(turn.index) { mutableStateOf(turn) }
     LaunchedEffect(turn.index, running) { live.value = turn }
-    val elapsed by produceState(initialValue = turn.elapsedMs, turn.index, turn.endedAt) {
-        while (turn.endedAt == null) {
-            value = (System.currentTimeMillis() - turn.startedAt).coerceAtLeast(0)
-            delay(1000)
-        }
-        value = turn.elapsedMs
-    }
     val status = when {
-        turn.endedAt == null -> "思考中"
+        turn.endedAt == null -> "深度思考中"
         turn.status == ChatReducer.TurnStatus.FAILED -> "未完成"
         turn.status == ChatReducer.TurnStatus.STOPPED -> "已停止"
         else -> "已完成"
     }
     val detail = buildString {
         append(status)
-        append(" · ")
-        append(formatDuration(elapsed))
         if (turn.toolCalls > 0) {
             append(" · ")
             append(turn.toolCalls)
@@ -982,10 +979,21 @@ private fun TurnTailCard(turn: ChatReducer.Turn, onOpenArtifact: (String) -> Uni
             .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        val elapsed by produceState(initialValue = turn.elapsedMs, turn.index, turn.endedAt) {
+            while (turn.endedAt == null) {
+                value = (System.currentTimeMillis() - turn.startedAt).coerceAtLeast(0)
+                delay(1000)
+            }
+            value = turn.elapsedMs
+        }
+        Text(
+            text = "已深度思考 " + formatDeepThink(elapsed) + if (finished) "" else "…",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
         Text(
             text = buildString {
-                append(if (finished) "完成于 " else "开始于 ")
-                append(formatClock(turn.endedAt ?: turn.startedAt))
                 if (turn.usage.total > 0) {
                     append(" · ↑")
                     append(formatTokens(turn.usage.prompt))
@@ -1118,6 +1126,12 @@ private fun formatDuration(ms: Long): String {
     val minutes = total / 60
     val seconds = total % 60
     return if (minutes > 0) "${minutes}分${seconds}秒" else "${seconds}秒"
+}
+
+/** "38 秒" / "2 分 13 秒": the deep-thinking readout on the turn tail. */
+private fun formatDeepThink(ms: Long): String {
+    val total = (ms / 1000).coerceAtLeast(0)
+    return if (total < 60) "$total 秒" else "${total / 60} 分 ${total % 60} 秒"
 }
 
 private fun formatClock(at: Long): String {
