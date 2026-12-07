@@ -91,6 +91,11 @@ class DshWearApp : Application() {
     }
 
     companion object {
+
+        /** Set once the user grants POST_NOTIFICATIONS (API 33+); false everywhere else. */
+        @Volatile
+        var notificationsAllowed: Boolean = false
+
         /** Process-wide handle for components Android instantiates for us (services, jobs). */
         lateinit var instance: DshWearApp
             private set

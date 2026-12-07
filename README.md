@@ -251,3 +251,19 @@ ds-harness-remote/  上游参考源码（只读，未修改）
 
 发布脚本：`python scripts/publish.py 1.5.0-20261206`（登录 → 读编辑页拿 `attachment_hash` → 传 APK 到 `/attachments/upload?type=resource_version` → 提交 `post-update`，302 到 `/updates` 即成功；站点是 UTF-8，别再按 GBK 解码）。
 
+## 12. 1.6.0 变更
+
+- **权限档位**：读 Host 投影 `permissions.currentValue`（上游是 `{options, currentValue}` 对象，之前按字符串读导致恒显示 read-only）。
+- **置顶 / 归档**：请求形状改为 `{request:{sessionId}}`，成功后本地集合就地更新，失败写连接日志。
+- **草稿**：输入框按会话保存（400ms 防抖），含「新建会话」那条草稿，重启仍在。
+- **回合计时**：上方的计时删除，回合尾部显示蓝色「已深度思考 N 分 N 秒」，运行中每秒刷新。
+- **工作区标题**：主题色实心胶囊 + 白字，会话行左右内缩，层级清晰。
+- **高对比度**：移到「界面」页，效果为控件 1dp 白边。
+- **开关**：改用自绘动画开关（spring 滑块），不再用「开/关」文字。
+- **刷新不跳底**：仅当视口本就在底部时跟随流式输出。
+- **会话四页**：左滑依次为 对话 / 上下文详情 / 工作区文件 / 命令；审阅页移除。
+- **上下文详情**：150dp 环形图（首开从 0 扫出）+ 已用/峰值/提示/输出/命中率/推理 token 明细。Host 不下发窗口大小，满量程取本会话峰值。
+- **文件查看**：代码文件带行号与轻量高亮；Markdown 默认渲染；图片按 `workspaceFiles/readBytes` 预览；「保存到手表」写入应用专属目录。
+- **文件链接**：回答里出现的源码路径显示为 chip，点击直接进工作区查看器。
+- **高版本 Android**：补 `FOREGROUND_SERVICE_DATA_SYNC` 与 `POST_NOTIFICATIONS`（API 34 起缺前者会在启动前台服务时抛 SecurityException），首次启动申请通知权限，并禁止在后台启动前台服务（API 31+）。
+

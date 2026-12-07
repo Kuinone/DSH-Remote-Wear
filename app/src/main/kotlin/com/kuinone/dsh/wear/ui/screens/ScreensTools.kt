@@ -4,6 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -250,6 +254,19 @@ fun FileScreen(app: DshWearApp, nav: NavHostController, sessionId: String, path:
     val isImage = extension in IMAGE_EXTENSIONS
     // Markdown opens rendered; the toggle keeps the raw source one tap away.
     var rendered by remember(shownPath) { mutableStateOf(true) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var image by remember(shownPath) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var imageError by remember(shownPath) { mutableStateOf<String?>(null) }
+    var saved by remember(shownPath) { mutableStateOf<String?>(null) }
+    LaunchedEffect(shownPath) {
+        if (!isImage) return@LaunchedEffect
+        app.client.readBytes(sessionId, shownPath)
+            .onSuccess { bytes ->
+                image = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                if (image == null) imageError = "服务端返回的字节不是可识别的图片"
+            }
+            .onFailure { imageError = it.message ?: "读取图片失败" }
+    }
     DshScreen {
         item { PageHeader(path.substringAfterLast('/')) }
         if (error != null) item { ErrorBanner(error!!) }
@@ -266,7 +283,21 @@ fun FileScreen(app: DshWearApp, nav: NavHostController, sessionId: String, path:
                 }
             }
             if (isImage) {
-                item { EmptyHint(path.substringAfterLast('/') + " 是图片。手表端只列目录，不预览图片内容。") }
+                when {
+                    image != null -> item {
+                        androidx.compose.foundation.Image(
+                            bitmap = image!!.asImageBitmap(),
+                            contentDescription = path.substringAfterLast('/'),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(170.dp)
+                                .clip(RoundedCornerShape(14.dp)),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        )
+                    }
+                    imageError != null -> item { ErrorBanner(imageError!!) }
+                    else -> item { Loading("正在读取图片") }
+                }
             } else {
                 item {
                     when {
@@ -274,13 +305,26 @@ fun FileScreen(app: DshWearApp, nav: NavHostController, sessionId: String, path:
                             markdown = body.text.ifBlank { "（空文件）" },
                             base = MaterialTheme.typography.bodySmall,
                         )
-                        else -> Text(
-                            text = body.text.ifBlank { "（空文件）" },
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 6.dp),
+                        else -> com.kuinone.dsh.wear.ui.CodeView(
+                            code = body.text.ifBlank { "（空文件）" },
+                            modifier = Modifier.padding(horizontal = 2.dp),
                         )
                     }
+                }
+            }
+            item {
+                ActionRow(
+                    icon = R.drawable.ic_m3_article,
+                    label = "保存到手表",
+                    secondary = saved ?: "存到应用专属目录，可用文件管理器取走",
+                ) {
+                    val dir = context.getExternalFilesDir(null) ?: context.filesDir
+                    val target = java.io.File(dir, shownPath.substringAfterLast('/').ifBlank { "file.txt" })
+                    runCatching {
+                        target.parentFile?.mkdirs()
+                        target.writeText(body.text)
+                    }.onSuccess { saved = "已保存：" + target.absolutePath }
+                        .onFailure { saved = "保存失败：" + (it.message ?: "") }
                 }
             }
             if (!body.eof) {

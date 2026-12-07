@@ -184,6 +184,14 @@ class AlertService : Service() {
         fun start(context: Context) {
             // API 26+ 后台直接 startService 会抛 IllegalStateException，必须走 startForegroundService。
             runCatching {
+                if (android.os.Build.VERSION.SDK_INT >= 31 &&
+                    !com.kuinone.dsh.wear.DshWearApp.foreground &&
+                    context !is android.app.Service
+                ) {
+                    // Android 12+ forbids starting a foreground service from the background; the
+                    // exact alarm and the periodic job are the sanctioned paths there.
+                    return
+                }
                 ContextCompat.startForegroundService(context, Intent(context, AlertService::class.java))
             }
         }

@@ -758,6 +758,10 @@ fun ChatScreen(app: DshWearApp, nav: NavHostController, sessionId: String) {
                     showContextRows = settings.showContextRows,
                     markdown = settings.markdown,
                     showToolOutput = settings.showToolOutput,
+                    onOpenFile = { path ->
+                        NavArgs.filePath = path
+                        nav.navigate(Routes.file(sessionId))
+                    },
                 )
 
                 is ChatEntry.TurnHead -> TurnHeadRow(
@@ -1159,6 +1163,13 @@ private fun formatTokens(value: Long): String = when {
     else -> value.toString()
 }
 
+/** Source-looking paths in an answer: `src/Main.kt`, `docs/x.md`, `build.gradle.kts`. */
+private val FILE_REF = Regex("(?:^|[\\s`(\"'])([A-Za-z0-9_./-]+\\.(?:kt|kts|java|md|mdx|txt|json|gradle|toml|yml|yaml|xml|ts|tsx|js|jsx|py|rs|go|c|h|cpp|hpp|sh|ps1|html|css|sql))(?![A-Za-z0-9_])")
+
+private fun fileRefs(text: String): List<String> =
+    FILE_REF.findAll(text).mapNotNull { it.groups[1]?.value }.filter { it.contains('/') || it.contains('.') }
+        .distinct().toList()
+
 @Composable
 private fun MessageRow(
     row: ChatReducer.Row,
@@ -1167,6 +1178,7 @@ private fun MessageRow(
     showContextRows: Boolean,
     markdown: Boolean,
     showToolOutput: Boolean,
+    onOpenFile: (String) -> Unit = {},
 ) {
     when (row.role) {
         ChatReducer.Role.USER -> Panel(
@@ -1205,6 +1217,16 @@ private fun MessageRow(
                     color = bodyColor,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                 )
+            }
+            // Paths in the answer become shortcuts into the workspace viewer.
+            if (!row.streaming) {
+                fileRefs(body).take(3).forEach { path ->
+                    DshChip(
+                        text = path.substringAfterLast('/'),
+                        icon = R.drawable.ic_m3_description,
+                        onClick = { onOpenFile(path) },
+                    )
+                }
             }
         }
         ChatReducer.Role.TOOL -> if (showToolCalls) {

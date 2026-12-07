@@ -583,6 +583,20 @@ class DshClient(
         ((value?.get(key) as? kotlinx.serialization.json.JsonArray).orEmpty())
             .mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
 
+    /** Raw bytes for an image: the Host answers `workspaceFiles/readBytes` with base64. */
+    suspend fun readBytes(sessionId: String, path: String): Result<ByteArray> {
+        val gate = gateway ?: return Result.failure(IllegalStateException("尚未连接到电脑"))
+        return runCatching {
+            val result = gate.call(
+                "workspaceFiles/readBytes",
+                buildJsonObject { put("args", buildJsonObject { put("workspaceFileScopeId", sessionId); put("path", path) }) },
+            ) as? JsonObject
+            val raw = result?.str("base64") ?: result?.str("data") ?: result?.str("bytes") ?: result?.str("content")
+                ?: error("服务端没有返回图片数据")
+            android.util.Base64.decode(raw.substringAfter(',', raw), android.util.Base64.DEFAULT)
+        }
+    }
+
     suspend fun listFiles(sessionId: String, path: String): Result<List<FileEntry>> {
         val gate = gateway ?: return Result.failure(IllegalStateException("尚未连接到电脑"))
         val target = path.ifBlank { "." }

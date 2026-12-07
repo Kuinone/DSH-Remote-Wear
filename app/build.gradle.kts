@@ -24,8 +24,8 @@ android {
         applicationId = "com.kuinone.dsh.wear"
         minSdk = 28
         targetSdk = 34
-        versionCode = 12
-        versionName = "1.5.0-20261206"
+        versionCode = 13
+        versionName = "1.6.0-20261208"
         resourceConfigurations += listOf("en", "zh")
     }
 

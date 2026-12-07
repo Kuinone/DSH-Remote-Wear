@@ -38,6 +38,25 @@ private fun AmbientClock() {
 
 class MainActivity : ComponentActivity() {
 
+    // Android 13+ hides every notification until the user grants this; asking on first launch is
+    // the difference between "turn finished" alerts and silence.
+    private val notifyPermission = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted -> DshWearApp.notificationsAllowed = granted }
+
+    private fun ensureNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT < 33) {
+            DshWearApp.notificationsAllowed = true
+            return
+        }
+        val ctx = this
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+            ctx, android.Manifest.permission.POST_NOTIFICATIONS,
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        DshWearApp.notificationsAllowed = granted
+        if (!granted) runCatching { notifyPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+    }
+
     override fun onStart() {
         super.onStart()
         // Alerts are suppressed while the user is looking at the watch.
@@ -57,6 +76,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        runCatching { ensureNotificationPermission() }
         val app = application as DshWearApp
         app.previewMode = intent?.getBooleanExtra("dsh_preview", false) == true
         val startRoute = intent?.getStringExtra("dsh_route")
