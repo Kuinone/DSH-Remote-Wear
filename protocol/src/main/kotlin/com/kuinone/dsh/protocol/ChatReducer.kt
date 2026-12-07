@@ -137,6 +137,9 @@ class ChatReducer(private val clock: () -> Long = System::currentTimeMillis) {
 
     /** Prompt tokens of the most recent step: the best proxy for context occupancy. */
     var contextTokens: Long = 0
+
+    /** Peak prompt observed in this session; the UI uses it as a context-window proxy. */
+    var usageCeiling: Long = 0
         private set
 
     /** Number of rows when the current turn began; used to tell "failed with nothing to show". */
@@ -151,6 +154,7 @@ class ChatReducer(private val clock: () -> Long = System::currentTimeMillis) {
         approval = null
         asked = null
         usage = Usage()
+        usageCeiling = 0
         contextTokens = 0
         _turns.clear()
         _turnIndex.clear()
@@ -286,6 +290,7 @@ class ChatReducer(private val clock: () -> Long = System::currentTimeMillis) {
                 readUsage(data)?.let { next ->
                     usage = usage.plus(next)
                     contextTokens = next.prompt
+                    if (next.prompt > usageCeiling) usageCeiling = next.prompt
                 }
                 if (streamed != null) rows = rows.filterNot { it.id == streamId }
                 if (finalText.isBlank() && finalReasoning == null) return

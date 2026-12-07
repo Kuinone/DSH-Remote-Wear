@@ -634,7 +634,7 @@ fun ChatScreen(app: DshWearApp, nav: NavHostController, sessionId: String) {
     val permissionOptions by app.client.permissionOptions.collectAsStateWithLifecycle()
     val currentModel = sessionModels[sessionId]
     val currentPermission = sessionPermissions[sessionId]
-    val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 3 })
+    val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 4 })
 
     LaunchedEffect(sessionId) { chat.open() }
     LaunchedEffect(sessionId) { app.client.loadPermissionOptions() }
@@ -688,8 +688,14 @@ fun ChatScreen(app: DshWearApp, nav: NavHostController, sessionId: String) {
     Box(Modifier.fillMaxSize().then(backSwipe)) {
     androidx.compose.foundation.pager.HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
         when (page) {
-            1 -> ChangesPage(app, nav, sessionId, compact = true)
-            2 -> ToolsPage(app, nav, sessionId, compact = true)
+            // 对话 / 上下文详情 / 工作区文件 / 命令: four swipes, no menu digging.
+            1 -> ContextPage(
+                usage = if (demo) Demo.usage() else state.usage,
+                used = if (demo) Demo.usage().prompt else state.contextTokens,
+                ceiling = if (demo) 61_500L else state.usageCeiling,
+            )
+            2 -> FilesScreen(app, nav, sessionId)
+            3 -> CommandsScreen(app, nav, sessionId)
             else -> DshScreen(listState, autoCenter = false, bottomInset = 92.dp) {
         item {
             Text(

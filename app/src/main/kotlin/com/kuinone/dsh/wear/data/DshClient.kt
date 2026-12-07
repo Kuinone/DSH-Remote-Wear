@@ -114,6 +114,8 @@ class DshClient(
         val approval: ChatReducer.Approval? = null,
         val asked: ChatReducer.Asked? = null,
         val hasMore: Boolean = false,
+        /** Largest prompt this session has produced: the best available "context window" stand-in. */
+        val usageCeiling: Long = 0L,
         val sending: Boolean = false,
         val usage: ChatReducer.Usage = ChatReducer.Usage(),
         val contextTokens: Long = 0,
@@ -1195,6 +1197,7 @@ class DshClient(
                 hasMore = reducer.hasMore,
                 usage = reducer.usage,
                 contextTokens = reducer.contextTokens,
+                usageCeiling = reducer.usageCeiling,
                 turns = reducer.turns,
                 loading = false,
             )
