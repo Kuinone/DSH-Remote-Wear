@@ -548,14 +548,16 @@ class DshClient(
         return runCatching {
             val result = gate.call(
                 if (archive) "workspace/archiveSession" else "workspace/unarchiveSession",
-                buildJsonObject { put("args", buildJsonObject { put("request", buildJsonObject {
-                    put("sessionId", sessionId)
-                    if (archive) put("stopActivity", true)
-                }) }) },
+                buildJsonObject { put("args", buildJsonObject { put("request", buildJsonObject { put("sessionId", sessionId) }) }) },
             ) as? JsonObject
-            _archived.value = jsonStrings(result, "archivedSessionIds").toSet()
-            refreshSessions()
-        }
+            val ids = jsonStrings(result, "archivedSessionIds")
+            _archived.value = if (ids.isEmpty()) {
+                if (archive) _archived.value + sessionId else _archived.value - sessionId
+            } else {
+                ids.toSet()
+            }
+            note(if (archive) "已归档 $sessionId" else "已取消归档 $sessionId")
+        }.onFailure { note((if (archive) "归档失败：" else "取消归档失败：") + (it.message ?: it.toString())) }
     }
 
     suspend fun setPinned(sessionId: String, pin: Boolean): Result<Unit> {
@@ -565,8 +567,14 @@ class DshClient(
                 if (pin) "workspace/pinSession" else "workspace/unpinSession",
                 buildJsonObject { put("args", buildJsonObject { put("request", buildJsonObject { put("sessionId", sessionId) }) }) },
             ) as? JsonObject
-            _pinned.value = jsonStrings(result, "pinnedSessionIds").toSet()
-        }
+            val ids = jsonStrings(result, "pinnedSessionIds")
+            _pinned.value = if (ids.isEmpty()) {
+                if (pin) _pinned.value + sessionId else _pinned.value - sessionId
+            } else {
+                ids.toSet()
+            }
+            note(if (pin) "已置顶 $sessionId" else "已取消置顶 $sessionId")
+        }.onFailure { note((if (pin) "置顶失败：" else "取消置顶失败：") + (it.message ?: it.toString())) }
     }
 
     private fun jsonStrings(value: JsonObject?, key: String): List<String> =
@@ -735,8 +743,20 @@ class DshClient(
             if (provider != null && model != null) {
                 models[sessionId] = ModelOption(provider, model, candidate.str("reasoningEffort"))
             }
-            val permission = values?.str("permissions") ?: values?.str("permission")
-            if (permission != null) permissions[sessionId] = permission
+            // Host projection shape: {options: [{value, name, description}], currentValue}.
+            // Reading it as a string always failed, so the bar fell back to the first
+            // catalogue entry ("read-only") for every session.
+            val permission = values?.obj("permissions")
+            permission?.str("currentValue")?.let { permissions[sessionId] = it }
+            val sessionOptions = ((permission?.get("options") as? kotlinx.serialization.json.JsonArray).orEmpty())
+                .mapNotNull { element ->
+                    val obj = element as? JsonObject ?: return@mapNotNull null
+                    val value = obj.str("value") ?: return@mapNotNull null
+                    value to (obj.str("name") ?: value)
+                }
+            if (sessionOptions.isNotEmpty() && _permissionOptions.value.isEmpty()) {
+                _permissionOptions.value = sessionOptions
+            }
         }
         _sessionModel.value = models
         _sessionPermission.value = permissions

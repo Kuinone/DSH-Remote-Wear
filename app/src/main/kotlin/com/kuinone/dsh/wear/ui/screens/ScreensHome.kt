@@ -1422,8 +1422,18 @@ fun InputScreen(app: DshWearApp, nav: NavHostController, sessionId: String) {
     val state by chat.state.collectAsStateWithLifecycle()
     val settings by app.settingsStore.settings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var text by remember { mutableStateOf("") }
+    var text by remember(sessionId) { mutableStateOf(settings.drafts[sessionId].orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
+    // Autosave: leaving the composer must not lose what was typed.
+    LaunchedEffect(text, sessionId) {
+        delay(400)
+        app.settingsStore.update { current ->
+            current.copy(
+                drafts = if (text.isBlank()) current.drafts - sessionId
+                else current.drafts + (sessionId to text),
+            )
+        }
+    }
     val keyboard = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
     val haptic = com.kuinone.dsh.wear.ui.rememberHaptics()

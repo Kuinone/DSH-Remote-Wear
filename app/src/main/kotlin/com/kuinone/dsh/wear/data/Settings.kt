@@ -99,6 +99,8 @@ data class WearSettings(
     val showNestedSessions: Boolean = false,
     /** Show title-less sessions that never received a message (they pile up on the desktop). */
     val showEmptySessions: Boolean = false,
+    /** Unsent composer text per session (or "pending" for a draft chat), kept across app restarts. */
+    val drafts: Map<String, String> = emptyMap(),
 
     // Alerts (background watcher)
     val alertsEnabled: Boolean = true,
