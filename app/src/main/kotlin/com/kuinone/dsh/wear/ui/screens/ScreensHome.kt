@@ -245,6 +245,9 @@ fun SessionsScreen(app: DshWearApp, nav: NavHostController) {
             }
             if (collapsed[group.key] != true) {
                 items(group.rows, key = { it.sessionId }) { row ->
+                    // Nested rows sit inset from the workspace title bar: the folder header is the
+                    // widest pill on screen, its conversations read as children.
+                    Box(Modifier.fillMaxWidth().padding(start = 6.dp, end = 10.dp)) {
                     ActionRow(
                         icon = when {
                             row.sessionId in pinned -> R.drawable.ic_m3_bookmark
@@ -256,6 +259,7 @@ fun SessionsScreen(app: DshWearApp, nav: NavHostController) {
                         onLongClick = { actionsFor = row },
                         onClick = { nav.navigate(Routes.chat(row.sessionId)) },
                     )
+                    }
                 }
             }
         }
@@ -641,10 +645,14 @@ fun ChatScreen(app: DshWearApp, nav: NavHostController, sessionId: String) {
     LaunchedEffect(running) {
         if (running && settings.hapticOnStreamStart) haptic(com.kuinone.dsh.wear.ui.Haptic.Tick)
     }
+    // Only follow the stream when the reader was already at the bottom: a refresh used to yank
+    // the viewport back down while reading older turns.
     LaunchedEffect(state.rows.size, state.running) {
-        if (settings.autoScrollToLatest && state.rows.isNotEmpty()) {
-            runCatching { listState.scrollToItem(Int.MAX_VALUE) }
-        }
+        if (!settings.autoScrollToLatest || state.rows.isEmpty()) return@LaunchedEffect
+        val info = listState.layoutInfo
+        val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+        val atBottom = info.totalItemsCount == 0 || last >= info.totalItemsCount - 2
+        if (atBottom) runCatching { listState.scrollToItem(Int.MAX_VALUE) }
     }
 
     val entries = remember(rows, turns, running, expandedTurns.toMap()) {
