@@ -19,6 +19,21 @@ RESOURCE = 3414
 CREDENTIALS_FILE = pathlib.Path.home() / ".hiwear-credentials"
 
 
+def notes_html(version: str) -> str:
+    """Real changelog when docs/release-notes/<version>.md exists, else a short fallback."""
+    path = pathlib.Path(__file__).resolve().parent.parent / "docs" / "release-notes" / (version + ".md")
+    if not path.exists():
+        candidates = sorted((path.parent).glob(version.split("-")[0] + "*.md"))
+        path = candidates[-1] if candidates else path
+    if not path.exists():
+        return "修复与更新见发布说明。"
+    items = [line[2:].strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip().startswith("- ")]
+    if not items:
+        return "修复与更新见发布说明。"
+    body = "".join("<li>" + item.replace("&", "&amp;").replace("<", "&lt;") + "</li>" for item in items)
+    return "<ul>" + body + "</ul>"
+
+
 def credentials() -> tuple[str, str]:
     user = os.environ.get("HIWEAR_USER")
     password = os.environ.get("HIWEAR_PASSWORD")
@@ -97,7 +112,7 @@ data = {
     "external_download_url": "",
     "new_update": "1",
     "update_title": "DSH Remote Wear " + version,
-    "update_message_html": "修复与更新见发布说明。",
+    "update_message_html": notes_html(version),
     "version_attachment_hash": new_hash,
     "version_attachment_hash_combined": '{"type":"resource_version","context":{"resource_id":%d},"hash":"%s"}' % (RESOURCE, new_hash),
     "attachment_hash": new_hash,
