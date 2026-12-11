@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -86,10 +87,36 @@ fun tightStyle(base: TextStyle = MaterialTheme.typography.bodySmall): TextStyle 
  */
 @Composable
 fun ButtonLabel(text: String) {
+    val style = tightStyle(MaterialTheme.typography.labelMedium)
+    val density = LocalDensity.current
+    // Buttons put the label inside a fixed-height pill, so what has to be centred is the glyph ink,
+    // not the line box: the box splits the font's ascent and descent, and a face whose ascent runs
+    // long (the CJK fallback behind Device Default does) leaves the ink visibly high on a real watch.
+    // Measuring the actual ink with android.graphics.Paint keeps this correct on any font, instead of
+    // baking in an offset that only fits the emulator.
+    val dy = remember(text, style, density) {
+        runCatching {
+            if (text.contains('\n')) return@runCatching 0f
+            val sizePx = with(density) { style.fontSize.toPx() }
+            val linePx = with(density) {
+                if (style.lineHeight.isSp) style.lineHeight.toPx() else sizePx * 1.02f
+            }
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = sizePx
+                typeface = android.graphics.Typeface.DEFAULT
+            }
+            val ink = android.graphics.Rect()
+            paint.getTextBounds(text, 0, text.length, ink)
+            if (ink.isEmpty) return@runCatching 0f
+            LabelInk.offsetPx(linePx, paint.fontMetrics.ascent, ink.top.toFloat(), ink.bottom.toFloat())
+                .coerceIn(-2f * density.density, 2f * density.density) / density.density
+        }.getOrDefault(0f)
+    }
     Text(
         text = text,
-        style = tightStyle(MaterialTheme.typography.labelMedium),
+        style = style,
         textAlign = TextAlign.Center,
+        modifier = if (dy == 0f) Modifier else Modifier.offset(y = dy.dp),
     )
 }
 

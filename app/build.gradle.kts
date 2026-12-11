@@ -24,8 +24,8 @@ android {
         applicationId = "com.kuinone.dsh.wear"
         minSdk = 28
         targetSdk = 34
-        versionCode = 17
-        versionName = "1.8.1-20261211"
+        versionCode = 18
+        versionName = "1.8.2-20261211"
         resourceConfigurations += listOf("en", "zh")
     }
 
@@ -107,4 +107,8 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
 }
