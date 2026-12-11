@@ -56,6 +56,11 @@ class DshWearApp : Application() {
      * Drives the very same client calls the UI uses, so a logcat line is end-to-end evidence.
      * Verbs: `order`, `pin:<id>`, `unpin:<id>`, `cmd:<id>:<line>`.
      */
+    /** `am start --es dsh_cmd "/acp"` pre-fills the command field so a tester can press 执行. */
+    @Volatile
+    var pendingCommand: String? = null
+    fun consumePendingCommand(): String? = pendingCommand.also { pendingCommand = null }
+
     fun runDebugAction(spec: String) {
         appScope.launch(Dispatchers.IO) {
             val verb = spec.substringBefore(':')

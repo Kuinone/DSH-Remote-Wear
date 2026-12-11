@@ -44,7 +44,9 @@ fun CommandsScreen(app: DshWearApp, nav: NavHostController, sessionId: String) {
     val settings by app.settingsStore.settings.collectAsStateWithLifecycle()
     val listState: ScalingLazyListState = androidx.wear.compose.foundation.lazy.rememberScalingLazyListState()
     val scope = rememberCoroutineScope()
-    var line by remember { mutableStateOf("/") }
+    // A tester can hand the field a starting line (`am start --es dsh_cmd "/acp"`), so the 执行
+    // button is reachable without typing on a watch keyboard.
+    var line by remember { mutableStateOf(app.consumePendingCommand()?.takeIf { it.isNotBlank() } ?: "/") }
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<DshClient.CommandResult?>(null) }
 
@@ -132,7 +134,7 @@ fun CommandsScreen(app: DshWearApp, nav: NavHostController, sessionId: String) {
             }
         }
         if (settings.showIcons) {
-            item { Text("提示：命令由电脑端执行，输出会回到会话记录里。", style = MaterialTheme.typography.labelSmall) }
+            item { Text("提示：命令由电脑端执行，输出会回到会话记录里。命令要带 / 前缀。", style = MaterialTheme.typography.labelSmall) }
         }
     }
 }

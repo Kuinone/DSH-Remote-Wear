@@ -980,7 +980,7 @@ class DshClient(
             val args = buildJsonObject {
                 put("agentId", sessionId)
                 put("line", "/compact")
-                put("images", buildJsonArray { })
+                put("submittedAttachments", buildJsonArray { })
             }
             val result = gate.call("commands/execute", args)
             (result as? JsonObject)?.obj("result")?.str("text")
@@ -1021,7 +1021,10 @@ class DshClient(
                 put("line", line)
                 put("submittedAttachments", buildJsonArray { })
             }
-            val result = (gate.call("commands/execute", args) as? JsonObject)?.obj("result")
+            val raw = gate.call("commands/execute", args)
+            android.util.Log.i("DshWear", "exec raw=" + raw?.toString()?.take(400))
+            if (raw == null) return CommandResult.Failure("电脑没有接受这条命令，命令要以 / 开头")
+            val result = (raw as? JsonObject)?.obj("result")
             val kind = result?.str("kind")
             val text = result?.str("text").orEmpty()
             if (kind == "error") CommandResult.Failure(text.ifBlank { "命令执行失败" })

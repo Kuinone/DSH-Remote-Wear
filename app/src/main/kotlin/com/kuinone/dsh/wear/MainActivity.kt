@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
         runCatching { ensureNotificationPermission() }
         val app = application as DshWearApp
         app.previewMode = intent?.getBooleanExtra("dsh_preview", false) == true
+        app.pendingCommand = intent?.getStringExtra("dsh_cmd")
         var startRoute = intent?.getStringExtra("dsh_route")
         // `am start … --es dsh_pair_url <link>` pairs without touching the screen: the same parser
         // the scanner uses, so nothing is special-cased for testing.
