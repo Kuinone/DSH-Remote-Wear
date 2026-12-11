@@ -171,6 +171,14 @@ fun SettingsScreen(app: DshWearApp, nav: NavHostController) {
         }
         item {
             ActionRow(
+                icon = R.drawable.ic_m3_content_copy,
+                label = "导出登录凭据",
+                secondary = "复制到剪贴板，供测试或迁移使用",
+                onClick = { nav.navigate(Routes.EXPORT) },
+            )
+        }
+        item {
+            ActionRow(
                 icon = R.drawable.ic_m3_tune,
                 label = "行为",
                 secondary = "发送方式、显示内容、触感",

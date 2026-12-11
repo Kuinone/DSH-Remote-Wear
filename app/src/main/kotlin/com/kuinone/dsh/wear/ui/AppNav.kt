@@ -53,6 +53,7 @@ object Routes {
     const val SCAN = "scan"
     const val MANUAL = "manual"
     const val BOOT = "boot"
+    const val EXPORT = "export"
     const val LOGIN = "login"
     const val DEVICES = "devices"
     const val PAIRING = "pairing"
@@ -113,6 +114,7 @@ fun AppNav(app: DshWearApp, startRoute: String? = null) {
                 }
             }
         }
+        composable(Routes.EXPORT) { com.kuinone.dsh.wear.ui.screens.ExportScreen(app, nav) }
         composable(Routes.HOME) { HomeScreen(app, nav) }
         composable(Routes.WELCOME) { WelcomeScreen(app, nav) }
         composable(Routes.SERVER) { ServerScreen(app, nav) }
