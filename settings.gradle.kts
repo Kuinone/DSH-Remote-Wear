@@ -17,4 +17,5 @@ dependencyResolutionManagement {
 rootProject.name = "dsh-wear"
 
 include(":protocol")
+include(":probe")
 include(":app")

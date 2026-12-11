@@ -550,7 +550,7 @@ class DshClient(
         return runCatching {
             val result = gate.call(
                 if (archive) "workspace/archiveSession" else "workspace/unarchiveSession",
-                buildJsonObject { put("args", buildJsonObject { put("request", buildJsonObject { put("sessionId", sessionId) }) }) },
+                buildJsonObject { put("request", buildJsonObject { put("sessionId", sessionId) }) },
             ) as? JsonObject
             val ids = jsonStrings(result, "archivedSessionIds")
             _archived.value = if (ids.isEmpty()) {
@@ -567,7 +567,7 @@ class DshClient(
         return runCatching {
             val result = gate.call(
                 if (pin) "workspace/pinSession" else "workspace/unpinSession",
-                buildJsonObject { put("args", buildJsonObject { put("request", buildJsonObject { put("sessionId", sessionId) }) }) },
+                buildJsonObject { put("request", buildJsonObject { put("sessionId", sessionId) }) },
             ) as? JsonObject
             val ids = jsonStrings(result, "pinnedSessionIds")
             _pinned.value = if (ids.isEmpty()) {
