@@ -99,6 +99,11 @@ data class WearSettings(
     val showNestedSessions: Boolean = false,
     /** Show title-less sessions that never received a message (they pile up on the desktop). */
     val showEmptySessions: Boolean = false,
+    /**
+     * Pinned session ids, kept here because the Host's `session/list` does not carry pin state:
+     * without a local copy every restart would silently drop the pins the user set.
+     */
+    val pinnedIds: Set<String> = emptySet(),
     /** Unsent composer text per session (or "pending" for a draft chat), kept across app restarts. */
     val drafts: Map<String, String> = emptyMap(),
 

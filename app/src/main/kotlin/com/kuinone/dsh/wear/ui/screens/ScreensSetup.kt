@@ -219,15 +219,18 @@ fun ScanScreen(app: DshWearApp, nav: NavHostController) {
     }
 }
 
-/** Turns a scanned QR payload or a pasted link into a pending pairing. Returns an error, or null. */
-private fun acceptPairingText(app: DshWearApp, nav: NavHostController, raw: String): String? {
+/**
+ * Parses a scanned QR payload or a pasted link into a pending pairing, without navigating.
+ * Returns an error message, or null on success.
+ */
+internal fun DshWearApp.acceptPairingRaw(raw: String): String? {
+    val app = this
     val trimmed = raw.trim()
     // A bare ticket is what people can read off the pairing screen and retype; accept it too.
     if (IdentityStore.isTicket(trimmed)) {
         val base = app.identityStore.state.value.serverUrl ?: IdentityStore.DEFAULT_SERVER
         app.pendingPairing = PendingPairing.Ticket(base, trimmed.removePrefix("v1."))
         app.identityStore.setServerUrl(base)
-        nav.navigate(Routes.PAIRING)
         return null
     }
     val parsed = IdentityStore.parseQr(trimmed) ?: return "这不是配对二维码或配对链接"
@@ -253,8 +256,14 @@ private fun acceptPairingText(app: DshWearApp, nav: NavHostController, raw: Stri
         }
     }
     app.identityStore.setServerUrl(base)
-    nav.navigate(Routes.PAIRING)
     return null
+}
+
+/** Parse + navigate: the interaction behind the scanner and the paste screen. */
+internal fun acceptPairingText(app: DshWearApp, nav: NavHostController, raw: String): String? {
+    val error = app.acceptPairingRaw(raw)
+    if (error == null) nav.navigate(Routes.PAIRING)
+    return error
 }
 
 /** Paste fallback for watches without a camera (most Wear OS 2 hardware). */

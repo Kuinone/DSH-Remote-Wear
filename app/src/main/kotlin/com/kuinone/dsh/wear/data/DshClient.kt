@@ -69,7 +69,17 @@ fun List<SessionRow>.visibleSessions(settings: WearSettings): List<SessionRow> =
 /** Empty sessions newer than this are still shown, so a just-opened chat does not vanish. */
 private const val EMPTY_SESSION_GRACE_MS = 10 * 60 * 1000L
 
-data class ModelOption(val provider: String, val model: String, val reasoningEffort: String?)
+data class ModelOption(
+    val provider: String,
+    val model: String,
+    val reasoningEffort: String?,
+    /** Host display name for the model id, e.g. `快速` instead of `cn:fast-model`. */
+    val label: String? = null,
+    /** Host display name for the provider group. */
+    val providerLabel: String? = null,
+    /** Display name of the reasoning effort, when the model exposes a ladder. */
+    val effortLabel: String? = null,
+)
 
 /**
  * A Host workspace: the unit the desktop app groups sessions under.
@@ -172,6 +182,9 @@ class DshClient(
     private var transport: RelayTransport? = null
     private var rpc: RpcChannel? = null
     private var gateway: HarnessGateway? = null
+
+    /** Test-only accessor: lets acceptance runs call a raw capability and print its reply. */
+    internal fun debugGateway(): HarnessGateway? = gateway
     private var eventsJob: Job? = null
     private var eventsClientId: String? = null
 
@@ -545,7 +558,7 @@ class DshClient(
     private val _archived = MutableStateFlow<Set<String>>(emptySet())
     val archived: StateFlow<Set<String>> = _archived.asStateFlow()
 
-    private val _pinned = MutableStateFlow<Set<String>>(emptySet())
+    private val _pinned = MutableStateFlow(settings.current.pinnedIds)
     val pinned: StateFlow<Set<String>> = _pinned.asStateFlow()
 
     /** Archive or restore one session. The Host answers with the full archived id list. */
@@ -573,12 +586,16 @@ class DshClient(
                 if (pin) "workspace/pinSession" else "workspace/unpinSession",
                 buildJsonObject { put("request", buildJsonObject { put("sessionId", sessionId) }) },
             ) as? JsonObject
-            val ids = jsonStrings(result?.obj("value"), "pinnedSessionIds")
+            // `HarnessGateway.call` returns the RPC `value` payload itself; some Host builds wrap
+            // it one level deeper, so both shapes are accepted before falling back to local state.
+            val ids = jsonStrings((result?.obj("value") ?: result), "pinnedSessionIds")
+            android.util.Log.i("DshWear", "pin=$pin $sessionId -> ${ids.size} pinned ${ids} raw=${result?.toString()?.take(240)}")
             _pinned.value = if (ids.isEmpty()) {
                 if (pin) _pinned.value + sessionId else _pinned.value - sessionId
             } else {
                 ids.toSet()
             }
+            settings.update { it.copy(pinnedIds = _pinned.value) }
             note(if (pin) "已置顶 $sessionId" else "已取消置顶 $sessionId")
         }.onFailure { note((if (pin) "置顶失败：" else "取消置顶失败：") + (it.message ?: it.toString())) }
     }
@@ -970,14 +987,39 @@ class DshClient(
         }.getOrNull()
     }
 
+    /** One slash command as the Host describes it, so the watch never invents command names. */
+    data class HostCommand(val name: String, val description: String?, val hint: String?)
+
+    /** Lists the commands this session actually accepts (`commands/list`). */
+    suspend fun listCommands(sessionId: String): Result<List<HostCommand>> {
+        val gate = gateway ?: return Result.failure(IllegalStateException("尚未连接到电脑"))
+        return runCatching {
+            val raw = gate.call("commands/list", buildJsonObject { put("agentId", sessionId) })
+            val array = when (raw) {
+                is kotlinx.serialization.json.JsonArray -> raw
+                is JsonObject -> (raw["commands"] as? kotlinx.serialization.json.JsonArray)
+                    ?: kotlinx.serialization.json.JsonArray(emptyList())
+                else -> kotlinx.serialization.json.JsonArray(emptyList())
+            }
+            array.mapNotNull { entry ->
+                val obj = entry as? JsonObject ?: return@mapNotNull null
+                val name = obj.str("name") ?: return@mapNotNull null
+                HostCommand(name, obj.str("description"), obj.obj("input")?.str("hint"))
+            }
+        }
+    }
+
     /** Runs one slash command (`/compact`, `/model`, …) inside [sessionId]. */
     suspend fun runCommand(sessionId: String, line: String): CommandResult {
         val gate = gateway ?: return CommandResult.Failure("尚未连接到电脑")
         return runCatching {
+            // The descriptor calls image/file inputs `submittedAttachments`; sending `images`
+            // instead makes the Host answer with a null value and no error, which looked exactly
+            // like "the command did nothing".
             val args = buildJsonObject {
                 put("agentId", sessionId)
                 put("line", line)
-                put("images", buildJsonArray { })
+                put("submittedAttachments", buildJsonArray { })
             }
             val result = (gate.call("commands/execute", args) as? JsonObject)?.obj("result")
             val kind = result?.str("kind")
@@ -997,20 +1039,29 @@ class DshClient(
                 val obj = group as? JsonObject ?: return@forEach
                 // The Host names provider groups `{id, name, models}`; older builds used `provider`.
                 val provider = obj.str("id") ?: obj.str("provider") ?: return@forEach
+                val providerLabel = obj.str("name") ?: provider
                 ((obj["models"] as? kotlinx.serialization.json.JsonArray).orEmpty()).forEach { item ->
                     when (item) {
                         is JsonPrimitive -> options += ModelOption(provider, item.content, null)
                         is JsonObject -> {
                             val model = item.str("id") ?: item.str("model") ?: return@forEach
-                            val efforts = (item["reasoningEfforts"] as? kotlinx.serialization.json.JsonArray)
-                                ?.mapNotNull { (it as? JsonPrimitive)?.content }
-                                ?: ((item.obj("reasoning")?.get("efforts") as? kotlinx.serialization.json.JsonArray)
-                                    ?.mapNotNull { (it as? JsonObject)?.str("id") }
-                                    ?: emptyList())
-                            if (efforts.isEmpty()) {
-                                options += ModelOption(provider, model, null)
+                            val modelLabel = item.str("name")
+                            val effortRows = ArrayList<Pair<String, String?>>()
+                            (item["reasoningEfforts"] as? kotlinx.serialization.json.JsonArray)?.forEach {
+                                val id = (it as? JsonPrimitive)?.content
+                                if (id != null) effortRows += id to id
+                            }
+                            (item.obj("reasoning")?.get("efforts") as? kotlinx.serialization.json.JsonArray)?.forEach {
+                                val obj = it as? JsonObject ?: return@forEach
+                                val id = obj.str("id") ?: return@forEach
+                                effortRows += id to (obj.str("name") ?: id)
+                            }
+                            if (effortRows.isEmpty()) {
+                                options += ModelOption(provider, model, null, modelLabel, providerLabel)
                             } else {
-                                efforts.forEach { options += ModelOption(provider, model, it) }
+                                effortRows.forEach { (id, label) ->
+                                    options += ModelOption(provider, model, id, modelLabel, providerLabel, label)
+                                }
                             }
                         }
                         else -> Unit

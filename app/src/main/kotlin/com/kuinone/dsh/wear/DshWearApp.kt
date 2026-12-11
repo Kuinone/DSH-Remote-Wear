@@ -45,8 +45,77 @@ class DshWearApp : Application() {
     /** Set by the scanner, consumed by the pairing screen. */
     var pendingPairing: PendingPairing? = null
 
+    /** A pairing link handed in by an `am start --es dsh_pair_url …` launch, consumed once by the UI. */
+    var autoPairRaw: String? = null
+
     /** Forced by a debug intent extra; lets screenshots exercise the UI without a paired host. */
     var previewMode: Boolean = false
+
+    /**
+     * Test hook for on-device acceptance runs: `am start … --es dsh_action "pin:<sessionId>"`.
+     * Drives the very same client calls the UI uses, so a logcat line is end-to-end evidence.
+     * Verbs: `order`, `pin:<id>`, `unpin:<id>`, `cmd:<id>:<line>`.
+     */
+    fun runDebugAction(spec: String) {
+        appScope.launch(Dispatchers.IO) {
+            val verb = spec.substringBefore(':')
+            val rest = spec.removePrefix(verb).removePrefix(":")
+            fun log(m: String) = android.util.Log.i("DshWearDbg", m)
+            // The UI kicks the connector off on first composition; poll until the relay is up.
+            var waited = 0
+            while (client.sessions.value.isEmpty() && waited < 90_000) {
+                kotlinx.coroutines.delay(3_000)
+                waited += 3_000
+                runCatching { client.refreshSessions() }
+            }
+            log("sessions=" + client.sessions.value.size + " after " + waited + "ms")
+            runCatching {
+                when (verb) {
+                    "order" -> {
+                        client.refreshSessions()
+                        log("order=" + client.sessions.value.take(8).joinToString(" | ") {
+                            "${it.title.ifBlank { "<blank>" }}${if (it.sessionId in client.pinned.value) "*" else "" }#${it.sessionId.take(8)}"
+                        })
+                    }
+                    "pin", "unpin" -> {
+                        // An all-digit argument means "the Nth row of the current list", which is
+                        // what a screenshot-driven test can address without copying IDs around.
+                        val target = rest.toIntOrNull()
+                            ?.let { i -> client.sessions.value.getOrNull(i)?.sessionId }
+                            ?: rest
+                        val r = client.setPinned(target, verb == "pin")
+                        log("$verb(${target.take(12)}) -> ${r.exceptionOrNull() ?: "ok"}")
+                        client.refreshSessions()
+                        kotlinx.coroutines.delay(400)
+                        log("after: pinned=" + client.pinned.value.map { it.take(8) })
+                        log("order=" + client.sessions.value.take(6).joinToString(" | ") {
+                            "${it.title.ifBlank { "<blank>" }}${if (it.sessionId in client.pinned.value) "*" else "" }#${it.sessionId.take(8)}"
+                        })
+                    }
+                    "cmd" -> {
+                        val id = rest.substringBefore(':')
+                        val line = rest.substringAfter(':').ifBlank { "/help" }
+                        val r = client.runCommand(id, line)
+                        log("cmd(${id.take(8)}, $line) -> $r")
+                    }
+                    "raw", "raw64" -> {
+                        // `am start` mangles braces and quotes, so arguments arrive base64-encoded.
+                        val cap = rest.substringBefore(':')
+                        val payload = rest.substringAfter(':', "e30=")
+                        val argText = if (verb == "raw64") {
+                            String(android.util.Base64.decode(payload, android.util.Base64.DEFAULT), Charsets.UTF_8)
+                        } else {
+                            payload
+                        }
+                        val arg = kotlinx.serialization.json.Json.parseToJsonElement(argText)
+                        val res = client.debugGateway()?.call(cap, arg)
+                        log("raw $cap -> ${res?.toString()?.take(1500)}")
+                    }
+                    else -> log("unknown action $spec")
+                }
+            }.onFailure { log("$verb failed: $it") }
+        }
+    }
 
     /** True when sample data should stand in for a live connection. */
     fun demoActive(settings: com.kuinone.dsh.wear.data.WearSettings): Boolean =

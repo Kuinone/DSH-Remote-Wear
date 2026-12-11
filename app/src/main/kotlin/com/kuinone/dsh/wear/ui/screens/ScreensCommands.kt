@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,6 +19,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
+import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.navigation.NavHostController
@@ -46,7 +48,15 @@ fun CommandsScreen(app: DshWearApp, nav: NavHostController, sessionId: String) {
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<DshClient.CommandResult?>(null) }
 
-    val quick = listOf("/compact", "/help", "/model", "/status")
+    // The Host is the only authority on which commands exist; the old hard-coded list named
+    // commands this Host does not have, so tapping one ran nothing.
+    var commands by remember { mutableStateOf<List<DshClient.HostCommand>>(emptyList()) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(sessionId) {
+        app.client.listCommands(sessionId)
+            .onSuccess { commands = it }
+            .onFailure { loadError = app.friendlyError(it) }
+    }
 
     fun run(text: String) {
         val command = text.trim()
@@ -85,19 +95,22 @@ fun CommandsScreen(app: DshWearApp, nav: NavHostController, sessionId: String) {
                 enabled = !busy && line.isNotBlank(),
             ) { run(line) }
         }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                quick.take(2).forEach { command ->
-                    DshChip(text = command, onClick = { line = command })
-                }
-            }
+        if (loadError != null) item { com.kuinone.dsh.wear.ui.ErrorBanner(loadError!!) }
+        if (commands.isEmpty() && loadError == null) {
+            item { com.kuinone.dsh.wear.ui.EmptyHint("正在读取电脑端的命令列表…") }
         }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                quick.drop(2).forEach { command ->
-                    DshChip(text = command, onClick = { line = command })
-                }
-            }
+        items(commands, key = { it.name }) { command ->
+            ActionRow(
+                icon = M3Icons.Terminal,
+                label = "/" + command.name,
+                secondary = command.description,
+                enabled = !busy,
+                onClick = {
+                    val hinted = command.hint != null && !command.hint.startsWith("[")
+                    line = if (hinted) "/" + command.name + " " else "/" + command.name
+                    if (!hinted && command.hint == null) run("/" + command.name)
+                },
+            )
         }
         val current = result
         if (current != null) {

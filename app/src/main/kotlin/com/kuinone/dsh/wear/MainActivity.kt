@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kuinone.dsh.wear.ui.AppNav
+import com.kuinone.dsh.wear.ui.screens.acceptPairingRaw
 import com.kuinone.dsh.wear.ui.theme.DshTheme
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
@@ -79,7 +80,15 @@ class MainActivity : ComponentActivity() {
         runCatching { ensureNotificationPermission() }
         val app = application as DshWearApp
         app.previewMode = intent?.getBooleanExtra("dsh_preview", false) == true
-        val startRoute = intent?.getStringExtra("dsh_route")
+        var startRoute = intent?.getStringExtra("dsh_route")
+        // `am start … --es dsh_pair_url <link>` pairs without touching the screen: the same parser
+        // the scanner uses, so nothing is special-cased for testing.
+        intent?.getStringExtra("dsh_action")?.let { app.runDebugAction(it) }
+        intent?.getStringExtra("dsh_pair_url")?.let { link ->
+            val error = app.acceptPairingRaw(link)
+            android.util.Log.i("DshWear", "pair_url extra: err=$error")
+            if (error == null) startRoute = com.kuinone.dsh.wear.ui.Routes.PAIRING
+        }
         val ambient = AmbientUi(this).also { it.start() }
         setContent {
             val settings by app.settingsStore.settings.collectAsStateWithLifecycle()
@@ -92,5 +101,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * `am start` on an already-running activity goes through here, not onCreate. Acceptance runs
+     * rely on that, because relaunching from a warm task is what a tester would do.
+     */
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        val app = application as DshWearApp
+        intent.getStringExtra("dsh_action")?.let { app.runDebugAction(it) }
     }
 }

@@ -551,9 +551,12 @@ fun ModelsScreen(app: DshWearApp, nav: NavHostController, sessionId: String) {
         items(catalog, key = { o -> "${o.provider}/${o.model}/${o.reasoningEffort}" }) { option ->
             ActionRow(
                 icon = R.drawable.ic_m3_animation,
-                label = option.model,
-                secondary = option.provider,
-                trailing = if (selected?.model == option.model && selected?.provider == option.provider) "当前" else null,
+                label = listOfNotNull(option.label ?: option.model, option.effortLabel).joinToString(" · "),
+                secondary = option.providerLabel ?: option.provider,
+                trailing = if (selected != null && selected?.provider == option.provider &&
+                    selected?.model == option.model &&
+                    (option.reasoningEffort == null || selected?.reasoningEffort == option.reasoningEffort)
+                ) "当前" else null,
                 enabled = !busy,
                 onClick = {
                     busy = true

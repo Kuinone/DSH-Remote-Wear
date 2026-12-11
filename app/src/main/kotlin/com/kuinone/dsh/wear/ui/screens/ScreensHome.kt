@@ -633,6 +633,9 @@ fun ChatScreen(app: DshWearApp, nav: NavHostController, sessionId: String) {
     val sessionPermissions by app.client.sessionPermission.collectAsStateWithLifecycle()
     val permissionOptions by app.client.permissionOptions.collectAsStateWithLifecycle()
     val currentModel = sessionModels[sessionId]
+    // What the Host says this session runs on; when it says nothing, the catalogue default is still a
+    // far better answer than "no model selected" on every row.
+    val catalogDefault by app.client.selectedModel.collectAsStateWithLifecycle()
     val currentPermission = sessionPermissions[sessionId]
     val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 4 })
 
@@ -795,7 +798,11 @@ fun ChatScreen(app: DshWearApp, nav: NavHostController, sessionId: String) {
         item {
             val currentLabel = when {
                 demo -> "deepseek-v3"
-                currentModel != null -> currentModel!!.model
+                currentModel != null -> catalog.firstOrNull {
+                    it.provider == currentModel!!.provider && it.model == currentModel!!.model &&
+                        (it.reasoningEffort == null || it.reasoningEffort == currentModel!!.reasoningEffort)
+                }?.label ?: currentModel!!.label ?: currentModel!!.model
+                catalogDefault != null -> catalogDefault!!.label ?: catalogDefault!!.model
                 settings.lastModel.isNotBlank() -> settings.lastModel
                 else -> "默认模型"
             }
@@ -810,7 +817,10 @@ fun ChatScreen(app: DshWearApp, nav: NavHostController, sessionId: String) {
         item {
             val presetLabel = when {
                 demo -> "只读：改动前先问"
-                currentPermission != null -> currentPermission!!
+                // The Host reports preset values ("workspace-write"); the catalogue carries the
+                // names it wants shown, so translate before printing the raw value.
+                currentPermission != null -> permissionOptions.firstOrNull { it.first == currentPermission }?.second
+                    ?: currentPermission!!
                 permissionOptions.isNotEmpty() -> permissionOptions.first().second
                 else -> "电脑未上报"
             }
@@ -848,7 +858,12 @@ fun ChatScreen(app: DshWearApp, nav: NavHostController, sessionId: String) {
         ModelSheet(
             options = if (catalog.isEmpty()) Demo.catalog() else catalog,
             onDismiss = { showModels = false },
-            current = currentModel ?: catalog.firstOrNull { it.model == settings.lastModel },
+            current = currentModel
+                ?: catalogDefault
+                ?: catalog.firstOrNull { option ->
+                    option.model == settings.lastModel &&
+                        (settings.lastModelProvider.isBlank() || option.provider == settings.lastModelProvider)
+                },
             onSelect = { option ->
                 showModels = false
                 app.settingsStore.update { it.copy(lastModelProvider = option.provider, lastModel = option.model, lastEffort = option.reasoningEffort) }
@@ -1122,13 +1137,36 @@ private fun ModelSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                 )
+                val unmatched = current != null && options.none { option ->
+                    option.provider == current.provider && option.model == current.model &&
+                        (option.reasoningEffort == null || option.reasoningEffort == current.reasoningEffort)
+                }
+                if (unmatched) {
+                    Text(
+                        text = "当前用的是 " + current!!.provider + "/" + current!!.model + "，不在电脑给的列表里",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                if (current == null) {
+                    Text(
+                        text = "电脑还没有上报这个会话在用什么模型",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
                 options.forEach { option ->
+                    // The Host names models ("快速") and providers ("Redstix WB"); showing the raw
+                    // ids instead is what made the list look broken. Efforts are part of the answer.
                     val active = current != null && option.provider == current.provider &&
-                        option.model == current.model && option.reasoningEffort == current.reasoningEffort
+                        option.model == current.model &&
+                        (option.reasoningEffort == null || option.reasoningEffort == current.reasoningEffort)
                     ActionRow(
                         icon = if (active) R.drawable.ic_m3_check_circle else R.drawable.ic_m3_memory,
-                        label = option.model,
-                        secondary = option.provider + if (option.reasoningEffort != null) " · " + option.reasoningEffort else "",
+                        label = listOfNotNull(option.label ?: option.model, option.effortLabel).joinToString(" · "),
+                        secondary = option.providerLabel ?: option.provider,
                         trailing = if (active) "使用中" else null,
                         onClick = { onSelect(option) },
                     )
