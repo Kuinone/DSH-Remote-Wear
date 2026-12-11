@@ -489,6 +489,7 @@ fun PairingScreen(app: DshWearApp, nav: NavHostController) {
                 identityKey = device.publicKey,
             )
             code = claim.verificationCode
+            android.util.Log.i("DshPairing", "session=${session.sessionId} code=${claim.verificationCode}")
             hostName = session.hostName
             stage = "等待电脑确认"
             val deadline = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(5)
