@@ -75,47 +75,42 @@ fun main(args: Array<String> = emptyArray()) {
     }
     println("connected (noise ready)")
 
-    val calls = listOf(
-        "session/list" to buildJsonObject { },
-        "llm/listProviders" to buildJsonObject { },
-        "llm/discoverModels" to buildJsonObject { },
-        "permissionPresets/catalog" to buildJsonObject { },
-        "fileReferences/list" to buildJsonObject { },
-        "job/list" to buildJsonObject { },
-    )
-    runBlocking {
-        for ((method, params) in calls) {
-            val wrapped = buildJsonObject {
-                put("endpoint", JsonPrimitive(method))
-                put("payload", buildJsonObject { put("args", params) })
-            }
-            val result = runCatching { rpc.call("harness.remote.call", wrapped) }
-            val body = result.getOrNull()?.toString() ?: "ERROR: ${result.exceptionOrNull()?.message}"
-            println("== $method\n" + body.take(1500))
-        }
-    }
-    // Descriptor discovery: send empty args and read which fields the gateway demands.
-    val shapes = listOf(
-        "workspace/pinSession" to """{"request":{"sessionId":"00000000-0000-7000-8000-000000000000"}}""",
-        "workspace/pinSession" to """{"request":{"sessionId":"00000000-0000-7000-8000-000000000000","backend":"dsh"}}""",
-        "session/rename" to """{"request":{"sessionId":"00000000-0000-7000-8000-000000000000","title":"t"}}""",
-        "session/selectModel" to """{"request":{"sessionId":"00000000-0000-7000-8000-000000000000","backend":"wb2api","model":"x"}}""",
-        "session/selectModel" to """{"request":{"sessionId":"00000000-0000-7000-8000-000000000000","provider":"wb2api","model":"x"}}""",
-        "workspaceFiles/changes" to """{"workspaceFileScopeId":"00000000-0000-7000-8000-000000000000","path":"."}"""
-    )
-    runBlocking {
-    for (m in shapes) {
+    suspend fun call(endpoint: String, args: String): String {
         val wrapped = buildJsonObject {
-            put("endpoint", JsonPrimitive(m.first))
-            put("payload", buildJsonObject { put("args", json.parseToJsonElement(m.second)) })
+            put("endpoint", JsonPrimitive(endpoint))
+            put("payload", buildJsonObject { put("args", json.parseToJsonElement(args)) })
         }
-        val body = try {
+        return try {
             rpc.call("harness.remote.call", wrapped).toString()
         } catch (e: Exception) {
             "ERROR: ${e.message}"
         }
-        println("== ${m.first} ${m.second}\n" + body.take(240))
     }
+
+    runBlocking {
+        val list = call("session/list", """{"_request":{}}""")
+        val root = Json.parseToJsonElement(list.removePrefix("ERROR: ")).jsonObject
+        val items = ((root["value"] as? JsonObject)?.get("items") as? kotlinx.serialization.json.JsonArray).orEmpty()
+        println("ITEMS " + items.size)
+        val first = items.firstOrNull() as? JsonObject
+        println("== item[0]\n" + first.toString().let { if (it.length > 2400) it.substring(0, 2400) else it })
+        val id = first?.let { text(it, "sessionId") }
+        if (id != null) {
+            println("== pin\n" + call("workspace/pinSession", """{"request":{"sessionId":"$id"}}""").take(300))
+            val after = call("session/list", """{"_request":{}}""")
+            val pinMark = after.contains(id) && (after.contains("pinned") || after.contains("Pinned"))
+            println("== list-after-pin has pinned field: $pinMark")
+            println("== unpin\n" + call("workspace/unpinSession", """{"request":{"sessionId":"$id"}}""").take(300))
+        }
+        println("== workspace/list\n" + call("workspace/list", """{}""").take(900))
+        println("== session/list blank+subagent fields\n" + items.take(6).joinToString("\n") { i ->
+            val o = i as? JsonObject
+            listOf("sessionId", "title", "blank", "running", "subagent", "agentAvailable").joinToString(" | ") { k ->
+                "$k=" + (o?.get(k)?.toString() ?: "<none>").take(40)
+            }
+        })
+        println("== commands/execute\n" + call("commands/execute", """{"agentId":"${id ?: ""}","line":"/help","images":[]}""").take(400))
+        println("== commands/list\n" + call("commands/list", """{"agentId":"${id ?: ""}"}""").take(700))
     }
     relay.close()
     if (newRefresh != refreshToken) println("refresh token rotated, update .tmp/probe_device.json")

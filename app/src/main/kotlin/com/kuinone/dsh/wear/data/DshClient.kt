@@ -500,15 +500,19 @@ class DshClient(
                     val rawTitle = obj.str("title")
                         ?: obj.obj("projections")?.obj("values")?.str("title")
                     val cwd = obj.str("cwd")
+                    val blankFlag = (obj["blank"] as? JsonPrimitive)?.content == "true"
+                    val runningFlag = (obj["running"] as? JsonPrimitive)?.content == "true"
+                    // Empty, idle sessions are Host leftovers (title stays null); they only add noise.
+                    if (blankFlag && !runningFlag) return@mapNotNull null
                     SessionRow(
                         sessionId = obj.str("sessionId") ?: return@mapNotNull null,
                         title = rawTitle?.takeIf { it.isNotBlank() }
                             ?: fallbackTitle(cwd),
                         updatedAt = (obj["updatedAt"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0,
-                        running = (obj["running"] as? JsonPrimitive)?.content == "true",
+                        running = runningFlag,
                         cwd = cwd,
                         preset = obj.str("agentPreset"),
-                        blank = (obj["blank"] as? JsonPrimitive)?.content == "true",
+                        blank = blankFlag,
                         parentSessionId = obj.str("parentSessionId"),
                         origin = obj.str("origin"),
                         untitled = rawTitle.isNullOrBlank(),
@@ -552,7 +556,7 @@ class DshClient(
                 if (archive) "workspace/archiveSession" else "workspace/unarchiveSession",
                 buildJsonObject { put("request", buildJsonObject { put("sessionId", sessionId) }) },
             ) as? JsonObject
-            val ids = jsonStrings(result, "archivedSessionIds")
+            val ids = jsonStrings(result?.obj("value") ?: result, "archivedSessionIds")
             _archived.value = if (ids.isEmpty()) {
                 if (archive) _archived.value + sessionId else _archived.value - sessionId
             } else {
@@ -569,7 +573,7 @@ class DshClient(
                 if (pin) "workspace/pinSession" else "workspace/unpinSession",
                 buildJsonObject { put("request", buildJsonObject { put("sessionId", sessionId) }) },
             ) as? JsonObject
-            val ids = jsonStrings(result, "pinnedSessionIds")
+            val ids = jsonStrings(result?.obj("value"), "pinnedSessionIds")
             _pinned.value = if (ids.isEmpty()) {
                 if (pin) _pinned.value + sessionId else _pinned.value - sessionId
             } else {
@@ -959,7 +963,6 @@ class DshClient(
             val args = buildJsonObject {
                 put("agentId", sessionId)
                 put("line", "/compact")
-                put("submittedAttachments", buildJsonArray { })
                 put("images", buildJsonArray { })
             }
             val result = gate.call("commands/execute", args)
@@ -974,7 +977,6 @@ class DshClient(
             val args = buildJsonObject {
                 put("agentId", sessionId)
                 put("line", line)
-                put("submittedAttachments", buildJsonArray { })
                 put("images", buildJsonArray { })
             }
             val result = (gate.call("commands/execute", args) as? JsonObject)?.obj("result")
